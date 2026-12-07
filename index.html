@@ -960,6 +960,8 @@ function applyMats() {
   $('fMat').value = tot ? fmt(tot) : ''; renderMats(); autoFee();
 }
 let feeManual = false;
+const NEG_OK = new Set(['h-127']);   // 아지즈 경보기: 아무나 가져가는 소모품이라 재고가 -(마이너스)로 기록되도록 허용
+const cFloor = id => NEG_OK.has(id) ? -1e9 : 0;
 const calcFee = (c, a, k, p) => Math.max(0, Math.round((c + (a + k) * 0.9 - p) / 2));
 function instUI() {
   const w = INST_W.includes($('fWorker').value);
@@ -1075,7 +1077,7 @@ function saveForm(e) {
       const p = findP(u.id); if (!p) return;
       const hv = Math.max(0, n(((holdings()[p.id] || {})[rec.worker]) || 0)), fromH = Math.min(u.qty, hv), rest = u.qty - fromH;   // 기사 보유분 먼저, 모자라면 사무실 재고
       if (fromH) addMove(p, rec.worker, 'use', fromH);
-      if (rest) { p.count = Math.max(0, n(p.count) - rest); addMove(p, rec.worker, 'use-office', rest); }
+      if (rest) { p.count = Math.max(cFloor(p.id), n(p.count) - rest); addMove(p, rec.worker, 'use-office', rest); }
       pendP[p.id] = 'up'; k += u.qty;
     });
     savePartsLS(); savePendP(); if (k) usedMsg += ` · 재고 ${k}개 차감`;
@@ -1801,8 +1803,8 @@ $('mvOk').onclick = () => {
     saveMovesLS(); savePendM(); $('dlgMove').close(); render(); flush();
     toast(`${MV.worker} → ${MV.to} · ${p.name} ${q}개 이동`); return;
   }
-  if (MV.kind === 'take' && q > n(p.count)) return mvWarn(n(p.count) > 0 ? `사무실 재고(${n(p.count)}개)보다 많이 가져갈 수 없습니다` : '사무실 재고가 0개라 가져갈 수 없습니다. 다른 기사님이 갖고 있다면 "🔁 기사끼리 이동"을 쓰세요.');
-  p.count = Math.max(0, n(p.count) + (MV.kind === 'take' ? -q : q));
+  if (MV.kind === 'take' && q > n(p.count) && !NEG_OK.has(p.id)) return mvWarn(n(p.count) > 0 ? `사무실 재고(${n(p.count)}개)보다 많이 가져갈 수 없습니다` : '사무실 재고가 0개라 가져갈 수 없습니다. 다른 기사님이 갖고 있다면 "🔁 기사끼리 이동"을 쓰세요.');
+  p.count = Math.max(cFloor(p.id), n(p.count) + (MV.kind === 'take' ? -q : q));
   addMove(p, MV.worker, MV.kind, q);
   $('dlgMove').close(); commitP(p.id, 'up'); flush();
   toast(`${MV.worker} · ${p.name} ${q}개 ${MV.kind === 'take' ? '가져감' : '반납'} 기록`);
@@ -1815,7 +1817,7 @@ const whoClick = e => {
   const pt0 = m.kind === 'xfer-out' ? moves.find(x => x.id === m.id.replace(/-o$/, '-i')) : null;
   if (!confirm(pt0 ? `[${m.worker} → ${pt0.worker}] ${m.partName} ×${m.qty} 이동 기록을 취소할까요?\n두 기사님 보유가 원래대로 돌아갑니다.` : `[${m.worker}] ${m.partName} ×${m.qty} ${(KIND[m.kind] || KIND.take)[0]} 기록을 취소할까요?\n재고도 원래대로 돌아갑니다.`)) return;
   const p = findP(m.partId), xf = m.kind === 'xfer-out' || m.kind === 'xfer-in';
-  if (p && !xf) { p.count = Math.max(0, n(p.count) + (m.kind === 'return' ? -m.qty : m.kind === 'use' ? 0 : m.qty)); pendP[p.id] = 'up'; savePartsLS(); savePendP(); }
+  if (p && !xf) { p.count = Math.max(cFloor(p.id), n(p.count) + (m.kind === 'return' ? -m.qty : m.kind === 'use' ? 0 : m.qty)); pendP[p.id] = 'up'; savePartsLS(); savePendP(); }
   const gone = [m.id]; if (xf) gone.push(m.id.replace(/-[oi]$/, m.id.endsWith('-o') ? '-i' : '-o'));
   moves = moves.filter(x => !gone.includes(x.id)); gone.forEach(id => { pendM[id] = 'del'; }); saveMovesLS(); savePendM(); render(); flush();
 };
@@ -1943,7 +1945,7 @@ const pListClick = e => {
   if (b.dataset.pa === 'mv') return openMove(id);
   if (!isAdmin() && b.dataset.pa !== '-') return toast('입고·삭제는 박은조·최태영만 가능합니다');
   if (b.dataset.pa === 'x') { if (!confirm(`[${p.name}]\n이 부품을 목록에서 삭제할까요?`)) return; parts = parts.filter(x => x.id !== id); commitP(id, 'del'); }
-  else { p.count = Math.max(0, n(p.count) + (b.dataset.pa === '+' ? 1 : -1)); commitP(id, 'up'); }
+  else { p.count = Math.max(cFloor(p.id), n(p.count) + (b.dataset.pa === '+' ? 1 : -1)); commitP(id, 'up'); }
 };
 $('pList').addEventListener('click', pListClick);
 $('bList').addEventListener('click', pListClick);
