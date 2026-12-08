@@ -105,6 +105,7 @@ main{padding-top:14px;display:grid;gap:12px}
 .t-parts{background:var(--parts-bg);color:var(--parts)}.t-free{background:var(--due);color:#fff}
 .t-pay{background:var(--surface2);color:var(--muted);border:1px solid var(--line)}
 .t-model{background:var(--fee-bg);color:var(--fee)}
+.t-recall{background:#7c3aed;color:#fff}
 
 /* alert */
 .alert{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:var(--due-bg);color:var(--due);font-weight:700}
@@ -843,13 +844,34 @@ function payTags(l) {
   if (n(l.unpaid)) t.push(`<span class="tag t-due">미수 ${fmt(l.unpaid)}</span>`);
   return t.join('') || `<span class="tag t-pay">${l.isFree ? '무상 – 수납 없음' : '수납 없음'}</span>`;
 }
+/* 재콜 표시: 180일 안에 같은 전화번호 또는 같은 주소의 이전 일지가 있으면 그 건을 돌려줌 (같은 날짜는 제외) */
+const RECALL_DAYS = 180;
+const dayNum = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : NaN; };
+const phoneKey = v => { const d = digits(v); return d.length >= 9 ? d : ''; };
+const addrKey = v => { const a = String(v || '').replace(/[\s,.\-()]/g, '').toLowerCase(); return a.length >= 6 && digits(a).length >= 3 ? a : ''; };   // 동·번지/호수 숫자가 없는 짧은 주소는 비교에서 제외
+function recallMap() {
+  const byP = new Map(), byA = new Map(), out = new Map();
+  [...logs].sort((a, b) => (a.date || '').localeCompare(b.date || '')).forEach(l => {
+    const pk = phoneKey(l.phone), ak = addrKey(l.address), dn = dayNum(l.date);
+    if (isNaN(dn)) return;
+    let best = null;
+    [[pk, byP], [ak, byA]].forEach(([k, m]) => {
+      if (!k) return;
+      (m.get(k) || []).forEach(o => { if (o.dn < dn && dn - o.dn <= RECALL_DAYS && (!best || o.dn > best.dn)) best = o; });
+    });
+    if (best) out.set(l.id, best.l);
+    [[pk, byP], [ak, byA]].forEach(([k, m]) => { if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push({ dn, l }); } });
+  });
+  return out;
+}
 function renderCards(list) {
+  const RC = recallMap();
   $('cardsView').innerHTML = list.map(l => `
   <article class="panel card ${l.isFree ? 'free' : ''}" data-id="${esc(l.id)}">
     ${pend[l.id] ? '<span class="sync-dot" title="아직 서버에 올라가지 않음">⏳ 전송대기</span>' : ''}
     <div class="card-top">
       <span class="who">${esc(l.worker)}</span><span class="date">${esc(l.date.slice(5))}</span>
-      ${l.isFree ? '<span class="tag t-free">무상 A/S</span>' : ''}${l.model ? `<span class="tag t-model">${esc(l.model)}</span>` : ''}
+      ${l.isFree ? '<span class="tag t-free">무상 A/S</span>' : ''}${l.model ? `<span class="tag t-model">${esc(l.model)}</span>` : ''}${RC.has(l.id) ? (() => { const o = RC.get(l.id); return `<span class="tag t-recall" title="이전 ${esc(o.date)} ${esc(o.worker)}">🔁 재콜 · ${esc(o.date.slice(5))} ${esc(o.worker)}</span>`; })() : ''}
     </div>
     <div class="addr">📍 ${esc(l.address)}${l.customer ? ` <span style="font-weight:700">· ${esc(l.customer)}</span>` : ''}</div>
     <div class="contact">
