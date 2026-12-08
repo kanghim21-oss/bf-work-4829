@@ -846,6 +846,16 @@ function payTags(l) {
 }
 /* 재콜 표시: 180일 안에 같은 전화번호 또는 같은 주소의 이전 일지가 있으면 그 건을 돌려줌 (같은 날짜는 제외) */
 const RECALL_DAYS = 180;
+let RECALL_SRV = {};   // 기사님 계정: 서버가 알려주는 '내 일지의 이전 건(다른 기사 포함)' {일지id: {date, worker}}
+async function loadRecalls() {
+  if (isAdmin()) { RECALL_SRV = {}; return; }
+  try {
+    const r = await api('rpc/my_recalls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (!r.ok) return;
+    const o = {}; (await r.json()).forEach(x => { o[x.log_id] = { date: x.prev_date, worker: x.prev_worker }; });
+    RECALL_SRV = o; render();
+  } catch (e) {}
+}
 const dayNum = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : NaN; };
 const phoneKey = v => { const d = digits(v); return d.length >= 9 ? d : ''; };
 const addrKey = v => { const a = String(v || '').replace(/[\s,.\-()]/g, '').toLowerCase(); return a.length >= 6 && digits(a).length >= 3 ? a : ''; };   // 동·번지/호수 숫자가 없는 짧은 주소는 비교에서 제외
@@ -860,6 +870,7 @@ function recallMap() {
       (m.get(k) || []).forEach(o => { if (o.dn < dn && dn - o.dn <= RECALL_DAYS && (!best || o.dn > best.dn)) best = o; });
     });
     if (best) out.set(l.id, best.l);
+    const sv = RECALL_SRV[l.id]; if (sv && (!best || sv.date > best.l.date)) out.set(l.id, sv);
     [[pk, byP], [ak, byA]].forEach(([k, m]) => { if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push({ dn, l }); } });
   });
   return out;
@@ -1240,6 +1251,7 @@ async function loadCloud(first) {
     render();
     await loadParts();
     await loadMoves();
+    await loadRecalls();
   } catch (e) { onNetError(e); }
   finally { Sync.loading = false; }
 }
