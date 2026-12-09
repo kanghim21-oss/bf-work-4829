@@ -500,9 +500,10 @@ pre.report{background:var(--surface2);border:1px solid var(--line);padding:14px;
       </div>
 
       <div class="f hidden" id="instBox" style="border:1px dashed var(--line);border-radius:12px;padding:10px;gap:8px">
-        <label class="freebox"><input type="checkbox" id="fInst">설치 건 — 수당 = 90,000원 + (추가금 × 0.9[부가세 10% 제외] − 자재비) ÷ 2</label>
+        <label class="freebox"><input type="checkbox" id="fInst">설치 건 — 수당 = 90,000원 + (현금 추가금 + 카드·계좌 추가금 × 0.9[부가세 10% 제외] − 자재비) ÷ 2</label>
         <div id="instIn" class="g2 hidden">
-          <div class="f"><label for="fExtra">추가금 (받은 추가비용)</label><input id="fExtra" class="money" inputmode="numeric" placeholder="0"></div>
+          <div class="f"><label for="fExtraCash">추가금 · 현금 (부가세 없음)</label><input id="fExtraCash" class="money" inputmode="numeric" placeholder="0"></div>
+          <div class="f"><label for="fExtra">추가금 · 카드/계좌 (부가세 10% 제외)</label><input id="fExtra" class="money" inputmode="numeric" placeholder="0"></div>
           <div class="f"><label for="fMat">자재비</label><input id="fMat" class="money" inputmode="numeric" placeholder="0"></div>
           <div class="f" style="grid-column:1/-1"><label>자재 단가표 (누르면 1개씩 추가)</label><div id="matChips" style="display:flex;flex-wrap:wrap;gap:6px"></div><div id="matSel" class="help" style="margin-top:4px"></div></div>
         </div>
@@ -996,7 +997,7 @@ function deleteLog(id) {
    폼
    ============================================================ */
 const moneyIds = ['fCash', 'fAcct', 'fCard', 'fDue', 'fParts', 'fFee'];
-const moneyIds2 = ['fExtra', 'fMat'];
+const moneyIds2 = ['fExtraCash', 'fExtra', 'fMat'];
 const getM = id => n(digits($(id).value));
 const setM = (id, v) => { $(id).value = n(v) ? fmt(v) : ''; };
 /* 기사 수당 자동 계산 (이상민·신동하·박병학): (현금 + (계좌+카드)×0.9[부가세 10% 제외] − 부속) ÷ 2 */
@@ -1026,7 +1027,7 @@ function instUI() {
   $('fAction').required = !noAS;
   $('partsPick').classList.toggle('hidden', noAS || !parts.length);
   $('instBox').classList.toggle('hidden', !w);
-  $('fInst').parentElement.lastChild.textContent = NO_VAT_W.includes($('fWorker').value) ? '설치 건 — 수당 = 90,000원 + (추가금 − 자재비) ÷ 2 (부가세 없이 반반)' : '설치 건 — 수당 = 90,000원 + (추가금 × 0.9[부가세 10% 제외] − 자재비) ÷ 2';
+  $('fInst').parentElement.lastChild.textContent = NO_VAT_W.includes($('fWorker').value) ? '설치 건 — 수당 = 90,000원 + (추가금 − 자재비) ÷ 2 (부가세 없이 반반)' : '설치 건 — 수당 = 90,000원 + (현금 추가금 + 카드·계좌 추가금 × 0.9[부가세 10% 제외] − 자재비) ÷ 2';
   if (!w) $('fInst').checked = false;
   $('instIn').classList.toggle('hidden', !($('fInst').checked && w));
   const sw = AUTO_FEE.includes($('fWorker').value);
@@ -1039,9 +1040,10 @@ function autoFee() {
   $('fFee').readOnly = false;
   if (INST_W.includes($('fWorker').value) && $('fInst').checked && !$('fFree').checked) {
     if (feeManual) return;
-    const ex = getM('fExtra'), mat = getM('fMat');
-    const vat = NO_VAT_W.includes($('fWorker').value) ? 1 : 0.9;
-    const f = INST_BASE + (ex > 0 ? Math.max(0, Math.round((ex * vat - mat) / 2)) : 0);
+    const exCash = getM('fExtraCash'), exCard = getM('fExtra'), mat = getM('fMat');
+    const vat = NO_VAT_W.includes($('fWorker').value) ? 1 : 0.9;   // 현금 추가금은 부가세 없음, 카드·계좌 추가금만 10% 제외
+    const exTot = exCash + exCard * vat;
+    const f = INST_BASE + (exTot > 0 ? Math.max(0, Math.round((exTot - mat) / 2)) : 0);
     $('fFee').value = fmt(f); $('feeHint').textContent = `설치 ${fmt(INST_BASE)} + 추가 ${fmt(f - INST_BASE)} 자동 계산 · 직접 고치면 그 금액으로 저장`; $('feeHint').classList.remove('hidden'); return;
   }
   $('feeHint').textContent = '자동 계산됨 · 직접 고치면 그 금액으로 저장';
@@ -1091,7 +1093,7 @@ function openForm(l, presetWorker) {
   $('fSales').checked = n(v.salesFee) > 0;
   $('legacyInst').textContent = n(v.installFee) ? `이 건에는 기존 설치수당 ${fmt(v.installFee)}원이 수당 합계에 포함되어 있습니다.` : '';
   $('legacyInst').classList.toggle('hidden', !n(v.installFee));
-  feeManual = false; $('fInst').checked = false; $('fExtra').value = ''; $('fMat').value = ''; matQty = {}; renderMats();
+  feeManual = false; $('fInst').checked = false; $('fExtraCash').value = ''; $('fExtra').value = ''; $('fMat').value = ''; matQty = {}; renderMats();
   if (l && AUTO_FEE.includes(l.worker) && !l.isFree) { const f = calcFee(n(l.cash), n(l.account), n(l.card), n(l.partsPrice)); feeManual = !(n(l.allowance) === f && !n(l.installFee)) && n(l.allowance) !== 0; if (n(l.installFee) || ((n(l.cash) + n(l.account) + n(l.card)) === 0 && n(l.allowance) !== 0)) feeManual = true; }
   updateLive(); autoFee();
   initUsed(true);
@@ -1490,7 +1492,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 moneyIds.concat(['dueAmtIn'], moneyIds2).forEach(id => $(id).addEventListener('input', e => {
   const v = digits(e.target.value); e.target.value = v ? Number(v).toLocaleString('ko-KR') : ''; updateLive();
-  if (e.target.id === 'fFee') { feeManual = true; $('feeHint').classList.add('hidden'); } else if (['fCash', 'fAcct', 'fCard', 'fParts', 'fExtra', 'fMat'].includes(e.target.id)) { if (e.target.id === 'fMat') { matQty = {}; renderMats(); } autoFee(); }
+  if (e.target.id === 'fFee') { feeManual = true; $('feeHint').classList.add('hidden'); } else if (['fCash', 'fAcct', 'fCard', 'fParts', 'fExtraCash', 'fExtra', 'fMat'].includes(e.target.id)) { if (e.target.id === 'fMat') { matQty = {}; renderMats(); } autoFee(); }
 }));
 $('fWorker').addEventListener('change', () => { feeManual = false; autoFee(); });
 $('fInst').addEventListener('change', () => { feeManual = false; autoFee(); });
