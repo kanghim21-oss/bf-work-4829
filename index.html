@@ -2094,7 +2094,11 @@ $('fModel').addEventListener('blur', () => setTimeout(() => $('modelSug').classL
 function partSug() {
   const q = $('pName').value.trim().toLowerCase().replace(/\s+/g, '');
   const box = $('partSug'); if (!q) { box.classList.add('hidden'); return; }
-  const L = parts.filter(x => !isB(x) && x.name.toLowerCase().replace(/\s+/g, '').includes(q)).slice(0, 12);
+  // 모델명으로 딱 맞는 것(예: KP-114-GHS 의 114)을 품번 속 숫자(S114100143)보다 먼저, 재고 있는 것을 먼저 보여줌
+  const nm = x => x.name.toLowerCase().replace(/\s+/g, '');
+  const wordHit = x => { const t = nm(x); for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + 1)) { const a = t[i - 1], b = t[i + q.length]; if ((!a || !/[0-9a-z]/.test(a)) && (!b || !/[0-9]/.test(b))) return true; } return false; };
+  const L = parts.filter(x => !isB(x) && nm(x).includes(q)).map((x, i) => ({ x, i, r: wordHit(x) ? 0 : 1, s: n(x.count) > 0 ? 0 : 1 }))
+    .sort((a, b) => a.r - b.r || a.s - b.s || a.i - b.i).slice(0, 30).map(o => o.x);
   box.innerHTML = L.map(x => `<button type="button" class="chip" data-pn="${esc(x.id)}" style="text-align:left;border-radius:10px;white-space:normal">${esc(x.name)} <small>재고 ${n(x.count)}</small></button>`).join('');
   box.classList.toggle('hidden', !L.length);
 }
